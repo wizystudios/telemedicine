@@ -1268,6 +1268,78 @@ export type Database = {
           },
         ]
       }
+      insurance_claims: {
+        Row: {
+          amount: number
+          appointment_id: string
+          created_at: string
+          id: string
+          insurance_id: string
+          invoice_note: string | null
+          org_id: string
+          org_type: string
+          patient_id: string | null
+          policy_number: string | null
+          review_note: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string
+          submitted_by: string | null
+          updated_at: string
+        }
+        Insert: {
+          amount?: number
+          appointment_id: string
+          created_at?: string
+          id?: string
+          insurance_id: string
+          invoice_note?: string | null
+          org_id: string
+          org_type: string
+          patient_id?: string | null
+          policy_number?: string | null
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          submitted_by?: string | null
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          appointment_id?: string
+          created_at?: string
+          id?: string
+          insurance_id?: string
+          invoice_note?: string | null
+          org_id?: string
+          org_type?: string
+          patient_id?: string | null
+          policy_number?: string | null
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          submitted_by?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "insurance_claims_appointment_id_fkey"
+            columns: ["appointment_id"]
+            isOneToOne: true
+            referencedRelation: "appointments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "insurance_claims_insurance_id_fkey"
+            columns: ["insurance_id"]
+            isOneToOne: false
+            referencedRelation: "insurance_providers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       insurance_providers: {
         Row: {
           created_at: string | null
@@ -1306,6 +1378,35 @@ export type Database = {
           website?: string | null
         }
         Relationships: []
+      }
+      insurer_members: {
+        Row: {
+          created_at: string
+          id: string
+          insurance_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          insurance_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          insurance_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "insurer_members_insurance_id_fkey"
+            columns: ["insurance_id"]
+            isOneToOne: false
+            referencedRelation: "insurance_providers"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       lab_bookings: {
         Row: {
@@ -3219,6 +3320,10 @@ export type Database = {
           tin_number: string
         }[]
       }
+      admin_link_insurer: {
+        Args: { _email: string; _insurance_id: string }
+        Returns: undefined
+      }
       admin_review_org_license: {
         Args: {
           _approve: boolean
@@ -3229,8 +3334,10 @@ export type Database = {
         Returns: undefined
       }
       admin_run_diagnostics: { Args: never; Returns: Json }
+      admin_seed_demo_activity: { Args: never; Returns: Json }
       admin_seed_demo_data: { Args: never; Returns: Json }
       admin_seed_demo_facilities: { Args: never; Returns: Json }
+      am_i_insurer: { Args: never; Returns: boolean }
       audit_retention_preview: { Args: { _days: number }; Returns: Json }
       can_access_chat_attachment: { Args: { _name: string }; Returns: boolean }
       check_username_available: {
@@ -3350,6 +3457,26 @@ export type Database = {
         Args: { post_id_param: string }
         Returns: undefined
       }
+      insurer_claims: {
+        Args: never
+        Returns: {
+          amount: number
+          appointment_date: string
+          created_at: string
+          id: string
+          insurance_name: string
+          invoice_note: string
+          org_name: string
+          patient_name: string
+          policy_number: string
+          review_note: string
+          status: string
+        }[]
+      }
+      insurer_review_claim: {
+        Args: { _approve: boolean; _claim_id: string; _note: string }
+        Returns: undefined
+      }
       is_admin_or_super_admin: { Args: { _user_id: string }; Returns: boolean }
       is_hospital_owner_of_doctor: {
         Args: { _doctor_id: string; _user_id: string }
@@ -3403,6 +3530,20 @@ export type Database = {
       org_dashboard_stats: {
         Args: { p_org_id: string; p_org_type: string }
         Returns: Json
+      }
+      org_insurance_bookings: {
+        Args: { _org_id: string; _org_type: string }
+        Returns: {
+          appointment_date: string
+          appointment_id: string
+          claim_status: string
+          doctor_name: string
+          fee: number
+          insurance_id: string
+          insurance_name: string
+          patient_name: string
+          payment_status: string
+        }[]
       }
       org_member_ids: {
         Args: { _org_id: string; _org_type: string }
@@ -3476,6 +3617,16 @@ export type Database = {
       run_scheduled_diagnostics: { Args: never; Returns: Json }
       show_limit: { Args: never; Returns: number }
       show_trgm: { Args: { "": string }; Returns: string[] }
+      submit_insurance_claim: {
+        Args: {
+          _appointment_id: string
+          _note: string
+          _org_id: string
+          _org_type: string
+          _policy_number: string
+        }
+        Returns: string
+      }
       update_doctor_online_status: {
         Args: { is_online_param: boolean; status_message_param?: string }
         Returns: undefined
