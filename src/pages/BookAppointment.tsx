@@ -11,6 +11,7 @@ import { ArrowLeft, Video, Phone, MessageCircle, MapPin, Loader2, BadgeCheck } f
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/hooks/useAuth';
 import { InsuranceSelector } from '@/components/InsuranceSelector';
+import { initialPaymentStatus } from '@/lib/booking-payment';
 import { SuccessOverlay } from '@/components/SuccessOverlay';
 
 const TYPES = [
@@ -27,10 +28,7 @@ const PAY = [
   { v: 'cash', label: 'Taslimu' },
 ];
 const MOBILE_MONEY = ['mpesa', 'tigopesa', 'airtelmoney', 'halopesa'];
-const SLOTS = Array.from({ length: 16 }, (_, i) => {
-  const m = 8 * 60 + i * 30;
-  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-});
+
 
 export default function BookAppointment() {
   const navigate = useNavigate();
@@ -40,12 +38,12 @@ export default function BookAppointment() {
   const { toast } = useToast();
 
   const days = useMemo(() => Array.from({ length: 10 }, (_, i) => addDays(new Date(), i)), []);
-  const [day, setDay] = useState(format(new Date(), 'yyyy-MM-dd'));
+  const [day, setDay] = useState(sp.get('date') || format(new Date(), 'yyyy-MM-dd'));
   const [time, setTime] = useState(sp.get('time') || '');
   const [type, setType] = useState('video');
   const [symptoms, setSymptoms] = useState('');
   const [insurance, setInsurance] = useState('');
-  const [pay, setPay] = useState('mpesa');
+  const [pay, setPay] = useState('cash');
   const [ref, setRef] = useState('');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
@@ -59,17 +57,16 @@ export default function BookAppointment() {
     enabled: !!doctorId,
   });
 
-  const { data: taken = [] } = useQuery({
-    queryKey: ['taken-slots', doctorId, day],
+  const { data: slots = [], isLoading: loadingSlots, isError: slotError } = useQuery({
+    queryKey: ['booking-slots', doctorId, day],
     queryFn: async () => {
-      const start = new Date(`${day}T00:00`).toISOString();
-      const end = new Date(`${day}T23:59`).toISOString();
-      const { data } = await supabase.from('appointments').select('appointment_date')
-        .eq('doctor_id', doctorId!).gte('appointment_date', start).lte('appointment_date', end)
-        .neq('status', 'cancelled');
-      return (data || []).map((a) => format(new Date(a.appointment_date!), 'HH:mm'));
+      if (!doctorId) return [];
+      const { data, error } = await supabase.rpc('directory_doctor_slots', { _doctor_id: doctorId, _date: day });
+      if (error) throw error;
+      return data || [];
     },
     enabled: !!doctorId,
+    refetchInterval: 15000,
   });
 
   const fee = Number(doctor?.consultation_fee || 0);
@@ -79,19 +76,19 @@ export default function BookAppointment() {
 
   const submit = async () => {
     if (!doctorId || !user) return;
-    if (!time) return toast({ title: 'Chagua muda', variant: 'destructive' });
+    if (!time || !slots.some(s => s.slot_time === time)) return toast({ title: 'Chagua muda', variant: 'destructive' });
     if (!symptoms.trim()) return toast({ title: 'Eleza tatizo lako kwa ufupi', variant: 'destructive' });
-    if (!usingInsurance && fee > 0 && MOBILE_MONEY.includes(pay) && !ref.trim())
-      return toast({ title: 'Weka namba ya muamala', variant: 'destructive' });
+    if (!usingInsurance && fee > 0 && MOBILE_MONEY.includes(pay))
+      return toast({ title: 'Mobile money haijaunganishwa / Not connected', description: 'Chagua taslimu au bima / Choose cash or insurance.', variant: 'destructive' });
     setBusy(true);
-    const when = new Date(`${day}T${time}`);
-    const paid = !usingInsurance && (fee <= 0 || MOBILE_MONEY.includes(pay));
+    const when = new Date(`${day}T${time}:00+03:00`);
+    const paymentStatus = initialPaymentStatus(fee, usingInsurance);
     const note = usingInsurance ? 'Malipo: bima'
       : MOBILE_MONEY.includes(pay) ? `Malipo: ${pay.toUpperCase()} • ${ref.trim()}` : 'Malipo: taslimu ukifika';
     const { error } = await supabase.from('appointments').insert({
       doctor_id: doctorId, patient_id: user.id, appointment_date: when.toISOString(),
       consultation_type: type, symptoms: symptoms.trim(), notes: note, status: 'scheduled',
-      fee, payment_status: paid ? 'paid' : 'pending', insurance_id: usingInsurance ? insurance : null,
+      fee, payment_status: paymentStatus, insurance_id: usingInsurance ? insurance : null,
       duration_minutes: 30,
     });
     setBusy(false);
@@ -155,16 +152,14 @@ export default function BookAppointment() {
 
       <section className="mb-7">
         <h2 className="text-sm font-medium mb-3">Muda</h2>
+        {loadingSlots && <Loader2 className="h-4 w-4 animate-spin" />}
+        {slotError && <p role="alert">Muda haujapakia / Times unavailable.</p>}
+        {!loadingSlots && !slotError && slots.length === 0 && <p>Hakuna muda wazi / No available slots.</p>}
         <div className="grid grid-cols-4 gap-2">
-          {SLOTS.map((s) => {
-            const off = taken.includes(s) || (isToday && s <= nowHM);
-            return (
-              <button key={s} disabled={off} onClick={() => setTime(s)}
-                className={`${chip(time === s)} ${off ? 'opacity-30 line-through pointer-events-none' : ''}`}>
-                {s}
-              </button>
-            );
-          })}
+          {slots.map((s) => (
+            <Button variant={time === s.slot_time ? 'default' : 'outline'} key={s.slot_iso} onClick={() => setTime(s.slot_time)} className="rounded-2xl">{s.slot_time}</Button>
+          ))}
+
         </div>
       </section>
 
@@ -194,9 +189,10 @@ export default function BookAppointment() {
           <h2 className="text-sm font-medium mb-3">Lipa kwa</h2>
           <div className="flex flex-wrap gap-2">
             {PAY.map((p) => (
-              <button key={p.v} onClick={() => setPay(p.v)} className={chip(pay === p.v)}>{p.label}</button>
+              <button key={p.v} disabled={MOBILE_MONEY.includes(p.v)} onClick={() => setPay(p.v)} className={chip(pay === p.v)}>{p.label}</button>
             ))}
           </div>
+          <p className="mt-3 text-xs text-muted-foreground">AzamPay / Selcom: haijaunganishwa / not connected. Malipo ya simu hayajapatikana / Mobile payments unavailable.</p>
           {MOBILE_MONEY.includes(pay) && (
             <Input value={ref} onChange={(e) => setRef(e.target.value)} placeholder="Namba ya muamala, mf. 9XK7Y2LM4T"
               className="mt-3 rounded-2xl bg-muted/40 border-0 h-11" />

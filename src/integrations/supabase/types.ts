@@ -3425,6 +3425,13 @@ export type Database = {
           visits: number
         }[]
       }
+      directory_doctor_slots: {
+        Args: { _date: string; _doctor_id: string }
+        Returns: {
+          slot_iso: string
+          slot_time: string
+        }[]
+      }
       doctors_available_on_date: {
         Args: { _date: string }
         Returns: {

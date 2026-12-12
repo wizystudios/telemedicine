@@ -6,139 +6,69 @@ import { supabase } from '@/integrations/supabase/client';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Loader2, Search, MapPin } from 'lucide-react';
+import { Loader2, Search, MapPin, ArrowUpRight, BadgeCheck } from 'lucide-react';
 
 type Kind = 'doctors' | 'hospitals' | 'polyclinics' | 'pharmacies' | 'laboratories';
-const KINDS: { v: Kind; l: string }[] = [
-  { v: 'doctors', l: 'Madaktari' }, { v: 'hospitals', l: 'Hospitali' }, { v: 'polyclinics', l: 'Kliniki' },
-  { v: 'pharmacies', l: 'Famasi' }, { v: 'laboratories', l: 'Maabara' },
+const kinds: { value: Kind; label: string }[] = [
+  { value: 'doctors', label: 'Madaktari / Doctors' }, { value: 'hospitals', label: 'Hospitali / Hospitals' },
+  { value: 'pharmacies', label: 'Famasi / Pharmacies' }, { value: 'laboratories', label: 'Maabara / Labs' }, { value: 'polyclinics', label: 'Kliniki / Clinics' },
 ];
-const PROFILE: Record<Kind, string> = {
-  doctors: '/doctor-profile/', hospitals: '/hospital-profile/', polyclinics: '/polyclinic-profile/',
-  pharmacies: '/pharmacy-profile/', laboratories: '/laboratory-profile/',
-};
+const profiles: Record<Kind, string> = { doctors: '/doctor-profile/', hospitals: '/hospital-profile/', pharmacies: '/pharmacy-profile/', laboratories: '/laboratory-profile/', polyclinics: '/polyclinic-profile/' };
 
-function slotsFor(start: string, end: string, taken: Set<string>, isToday: boolean) {
-  const out: string[] = [];
-  const [sh, sm] = start.split(':').map(Number); const [eh, em] = end.split(':').map(Number);
-  const now = format(new Date(), 'HH:mm');
-  for (let m = sh * 60 + sm; m + 30 <= eh * 60 + em; m += 30) {
-    const t = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-    if (!taken.has(t) && (!isToday || t > now)) out.push(t);
-  }
-  return out;
+function DoctorSlots({ doctorId, day }: { doctorId: string; day: string }) {
+  const navigate = useNavigate();
+  const { data = [], isLoading, isError, refetch } = useQuery({
+    queryKey: ['directory-slots', doctorId, day],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('directory_doctor_slots', { _doctor_id: doctorId, _date: day });
+      if (error) throw error;
+      return data || [];
+    }, refetchInterval: 15000,
+  });
+  if (isLoading) return <Loader2 className="h-4 w-4 animate-spin" />;
+  if (isError) return <Button variant="ghost" size="sm" onClick={() => refetch()}>Jaribu tena / Retry times</Button>;
+  return <div className="flex flex-wrap gap-2">
+    {data.slice(0, 8).map(s => <Button key={s.slot_iso} size="sm" variant="outline" className="rounded-2xl" onClick={() => navigate(`/book-appointment?doctor=${doctorId}&date=${day}&time=${s.slot_time}`)}>{s.slot_time}</Button>)}
+    {data.length > 8 && <Button size="sm" variant="ghost" onClick={() => navigate(`/book-appointment?doctor=${doctorId}&date=${day}`)}>+{data.length - 8}</Button>}
+    {data.length === 0 && <p className="text-xs text-muted-foreground">Hakuna muda wazi / No available slots</p>}
+  </div>;
 }
 
 export default function Directory() {
   const navigate = useNavigate();
   const [kind, setKind] = useState<Kind>('doctors');
-  const [q, setQ] = useState('');
-  const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(new Date(), i)), []);
-  const [day, setDay] = useState(format(new Date(), 'yyyy-MM-dd'));
-  const isToday = day === format(new Date(), 'yyyy-MM-dd');
-
-  const { data: orgs = [], isLoading: lo } = useQuery({
-    queryKey: ['dir', kind],
-    enabled: kind !== 'doctors',
+  const [search, setSearch] = useState('');
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Dar_es_Salaam' }).format(new Date());
+  const [day, setDay] = useState(today);
+  const days = useMemo(() => Array.from({ length: 10 }, (_, i) => format(addDays(new Date(`${today}T12:00:00`), i), 'yyyy-MM-dd')), [today]);
+  const { data = [], isLoading, isError, refetch } = useQuery({
+    queryKey: ['public-directory', kind],
     queryFn: async () => {
-      const { data, error } = await (supabase as any).from(kind).select('id, name, address, logo_url, rating').eq('is_verified', true).order('name');
-      if (error) throw error;
-      return data || [];
-    },
-  });
-
-  const { data: docs = [], isLoading: ld } = useQuery({
-    queryKey: ['dir-doctors', day],
-    enabled: kind === 'doctors',
-    queryFn: async () => {
-      const dow = new Date(`${day}T12:00`).getDay();
-      const [{ data: list }, { data: tt }] = await Promise.all([
-        (supabase as any).from('public_doctors').select('*').eq('is_verified', true),
-        supabase.from('doctor_timetable').select('doctor_id,start_time,end_time').eq('day_of_week', dow).eq('is_available', true),
-      ]);
-      const ids = (tt || []).map((t) => t.doctor_id);
-      let taken: any[] = [];
-      if (ids.length) {
-        const { data } = await supabase.from('appointments').select('doctor_id, appointment_date').in('doctor_id', ids)
-          .gte('appointment_date', new Date(`${day}T00:00`).toISOString()).lte('appointment_date', new Date(`${day}T23:59`).toISOString())
-          .not('status', 'in', '(cancelled,rejected)');
-        taken = data || [];
+      const rows: any[] = [];
+      for (let offset = 0; ; offset += 1000) {
+        const query = (supabase as any).from(kind === 'doctors' ? 'public_doctors' : kind)
+          .select(kind === 'doctors' ? '*' : 'id,name,address,logo_url,is_verified').eq('is_verified', true).order('id').range(offset, offset + 999);
+        const { data, error } = await query;
+        if (error) throw error;
+        rows.push(...(data || []));
+        if (!data || data.length < 1000) break;
       }
-      return (list || []).map((d: any) => {
-        const uid = d.user_id || d.id;
-        const windows = (tt || []).filter((t) => t.doctor_id === uid);
-        const busy = new Set(taken.filter((a) => a.doctor_id === uid).map((a) => format(new Date(a.appointment_date), 'HH:mm')));
-        const slots = windows.flatMap((w) => slotsFor(w.start_time.slice(0, 5), w.end_time.slice(0, 5), busy, day === format(new Date(), 'yyyy-MM-dd')));
-        return { ...d, _uid: uid, slots: [...new Set(slots)].sort() };
-      }).sort((a: any, b: any) => b.slots.length - a.slots.length);
+      return rows;
     },
   });
-
-  const s = q.trim().toLowerCase();
-  const name = (d: any) => d.full_name || `${d.first_name ?? ''} ${d.last_name ?? ''}`.trim() || 'Daktari';
-  const shownDocs = docs.filter((d: any) => !s || `${name(d)} ${d.specialty_name ?? ''} ${d.hospital_name ?? ''}`.toLowerCase().includes(s));
-  const shownOrgs = orgs.filter((o: any) => !s || `${o.name} ${o.address ?? ''}`.toLowerCase().includes(s));
-  const loading = kind === 'doctors' ? ld : lo;
-
-  return (
-    <div className="mx-auto max-w-3xl px-4 pt-4 pb-24 space-y-4">
-      <div>
-        <h1 className="text-xl font-semibold">Saraka ya afya</h1>
-        <p className="text-sm text-muted-foreground">Madaktari, hospitali, kliniki, famasi na maabara zilizothibitishwa.</p>
-      </div>
-      <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-        <Input className="pl-9 rounded-2xl h-11" placeholder="Tafuta jina, huduma au eneo..." value={q} onChange={(e) => setQ(e.target.value)} />
-      </div>
-      <div className="flex gap-2 overflow-x-auto no-scrollbar">
-        {KINDS.map((k) => (
-          <Button key={k.v} size="sm" variant={kind === k.v ? 'default' : 'outline'} className="rounded-2xl shrink-0" onClick={() => setKind(k.v)}>{k.l}</Button>
-        ))}
-      </div>
-      {kind === 'doctors' && (
-        <div className="flex gap-2 overflow-x-auto no-scrollbar">
-          {days.map((d) => {
-            const v = format(d, 'yyyy-MM-dd');
-            return (
-              <button key={v} onClick={() => setDay(v)} className={`shrink-0 rounded-2xl px-3 py-2 text-center text-xs border ${day === v ? 'bg-primary text-primary-foreground border-primary' : 'border-border'}`}>
-                <div>{format(d, 'EEE')}</div><div className="font-semibold">{format(d, 'd MMM')}</div>
-              </button>
-            );
-          })}
-        </div>
-      )}
-      {loading ? <div className="py-12 flex justify-center"><Loader2 className="h-5 w-5 animate-spin" /></div> : (
-        <div className="divide-y divide-border">
-          {kind === 'doctors' ? shownDocs.map((d: any) => (
-            <div key={d.id} className="py-4 space-y-2">
-              <button className="flex items-center gap-3 text-left w-full" onClick={() => navigate(PROFILE.doctors + d.id)}>
-                <Avatar className="h-11 w-11"><AvatarImage src={d.avatar_url} /><AvatarFallback>{name(d)[0]}</AvatarFallback></Avatar>
-                <div className="min-w-0">
-                  <p className="font-medium truncate">Dkt. {name(d)}</p>
-                  <p className="text-xs text-muted-foreground truncate">{d.specialty_name || 'Daktari'}{d.hospital_name ? ` · ${d.hospital_name}` : ''}{d.consultation_fee ? ` · TSh ${Number(d.consultation_fee).toLocaleString()}` : ''}</p>
-                </div>
-              </button>
-              {d.slots.length ? (
-                <div className="flex flex-wrap gap-2">
-                  {d.slots.slice(0, 8).map((t: string) => (
-                    <button key={t} onClick={() => navigate(`/book-appointment/${d.id}?date=${day}&time=${t}`)} className="rounded-2xl border border-border px-3 py-1 text-xs hover:bg-accent">{t}</button>
-                  ))}
-                  {d.slots.length > 8 && <span className="text-xs text-muted-foreground self-center">+{d.slots.length - 8}</span>}
-                </div>
-              ) : <p className="text-xs text-muted-foreground">Hana muda wazi siku hii.</p>}
-            </div>
-          )) : shownOrgs.map((o: any) => (
-            <button key={o.id} className="py-4 flex items-center gap-3 w-full text-left" onClick={() => navigate(PROFILE[kind] + o.id)}>
-              <Avatar className="h-11 w-11 rounded-2xl"><AvatarImage src={o.logo_url} /><AvatarFallback className="rounded-2xl">{o.name[0]}</AvatarFallback></Avatar>
-              <div className="min-w-0">
-                <p className="font-medium truncate">{o.name}</p>
-                <p className="text-xs text-muted-foreground truncate flex items-center gap-1"><MapPin className="h-3 w-3" />{o.address}</p>
-              </div>
-            </button>
-          ))}
-          {!(kind === 'doctors' ? shownDocs : shownOrgs).length && <p className="text-sm text-muted-foreground text-center py-10">Hakuna matokeo.</p>}
-        </div>
-      )}
-    </div>
-  );
+  const name = (r: any) => kind === 'doctors' ? (r.full_name || `${r.first_name || ''} ${r.last_name || ''}`.trim()) : r.name;
+  const filtered = data.filter(r => `${name(r)} ${r.specialty_name || ''} ${r.address || ''} ${r.hospital_name || ''} ${r.polyclinic_name || ''}`.toLowerCase().includes(search.trim().toLowerCase()));
+  return <div className="mx-auto max-w-4xl px-4 py-6 pb-24">
+    <header className="mb-6"><p className="text-sm text-primary font-medium">TeleMed</p><h1 className="text-2xl font-semibold mt-1">Saraka ya afya / Health directory</h1><p className="text-sm text-muted-foreground mt-2">Huduma zilizothibitishwa / Verified healthcare providers</p></header>
+    <div className="relative mb-4"><Search className="absolute left-3 top-3 h-5 w-5 text-muted-foreground" /><Input aria-label="Tafuta / Search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Tafuta jina au eneo / Search name or location" className="pl-10 rounded-2xl h-11" /></div>
+    <div className="flex flex-wrap gap-2 mb-5">{kinds.map(k => <Button key={k.value} variant={kind === k.value ? 'default' : 'outline'} className="rounded-2xl" onClick={() => setKind(k.value)}>{k.label}</Button>)}</div>
+    {kind === 'doctors' && <div className="flex gap-2 overflow-x-auto pb-3 mb-3">{days.map(d => <Button key={d} variant={day === d ? 'default' : 'outline'} className="rounded-2xl shrink-0" onClick={() => setDay(d)}>{format(new Date(`${d}T12:00`), 'EEE d MMM')}</Button>)}</div>}
+    {isLoading ? <Loader2 className="mx-auto my-12 animate-spin" /> : isError ? <div role="alert" className="py-8"><p>Haijapakia / Unable to load providers.</p><Button variant="outline" onClick={() => refetch()}>Jaribu tena / Retry</Button></div> : <div className="divide-y divide-border">
+      {filtered.map(r => <article key={r.id} className="py-5 space-y-3">
+        <div className="flex items-center gap-3"><Avatar className="h-12 w-12"><AvatarImage src={r.avatar_url || r.logo_url} /><AvatarFallback>{name(r)?.[0] || 'T'}</AvatarFallback></Avatar><div className="min-w-0 flex-1"><h2 className="font-semibold break-words">{kind === 'doctors' ? 'Dkt. ' : ''}{name(r)} <BadgeCheck className="inline h-4 w-4 text-primary" /></h2><p className="text-sm text-muted-foreground break-words">{kind === 'doctors' ? [r.specialty_name, r.hospital_name || r.polyclinic_name].filter(Boolean).join(' · ') : r.address}</p>{kind === 'doctors' && <p className="text-sm text-primary">TSh {Number(r.consultation_fee || 0).toLocaleString()}</p>}</div><Button variant="ghost" size="icon" aria-label={`Angalia / View ${name(r)}`} onClick={() => navigate(profiles[kind] + r.id)}><ArrowUpRight className="h-5 w-5" /></Button></div>
+        {kind === 'doctors' && <DoctorSlots doctorId={r.user_id || r.id} day={day} />}
+      </article>)}
+      {!filtered.length && <p className="py-12 text-center text-muted-foreground">Hakuna matokeo / No matching providers</p>}
+    </div>}
+  </div>;
 }

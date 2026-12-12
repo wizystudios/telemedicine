@@ -1,3 +1,4 @@
+import { OrgClaimsPanel } from '@/components/insurance/OrgClaimsPanel';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
@@ -491,6 +492,7 @@ export default function HospitalOwnerDashboard() {
           <TabsTrigger value="ambulance" className="text-xs">Ambulance</TabsTrigger>
           <TabsTrigger value="staff" className="text-xs">Wafanyakazi</TabsTrigger>
           <TabsTrigger value="links" className="text-xs">Viungo &amp; FAQ</TabsTrigger>
+          <TabsTrigger value="claims" className="text-xs">Bima / Insurance</TabsTrigger>
           <TabsTrigger value="reports" className="text-xs">Ripoti</TabsTrigger>
         </TabsList>
 
@@ -843,6 +845,7 @@ export default function HospitalOwnerDashboard() {
           <OrgLinksFaqManager orgType="hospital" orgId={hospital.id} />
         </TabsContent>
 
+        <TabsContent value="claims"><OrgClaimsPanel orgType="hospital" orgId={hospital.id} /></TabsContent>
         <TabsContent value="reports" className="space-y-4">
           <OrgReportsTab orgType="hospital" orgId={hospital.id} />
         </TabsContent>

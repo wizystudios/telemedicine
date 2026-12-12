@@ -76,13 +76,16 @@ export default function RealtimeDashboardCharts({ scope, orgId, days = 14 }: Pro
       timer.current = setTimeout(() => load(), 700);
     };
 
-    const channel = supabase
-      .channel(`dash-charts-${scope}-${orgId || 'self'}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'appointments' }, bump)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_messages' }, bump)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'pharmacy_orders' }, bump)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'lab_bookings' }, bump)
-      .subscribe((status) => setLive(status === 'SUBSCRIBED'));
+    const channel = supabase.channel(`dash-charts-${scope}-${orgId || 'self'}-${Math.random().toString(36).slice(2)}`);
+    const tables = ['appointments', 'chat_messages', 'pharmacy_orders', 'lab_bookings', 'insurance_claims'];
+    tables.forEach(table => {
+      const filter = table === 'pharmacy_orders' && scope === 'pharmacy' ? `pharmacy_id=eq.${orgId}`
+        : table === 'lab_bookings' && scope === 'laboratory' ? `laboratory_id=eq.${orgId}`
+        : table === 'insurance_claims' && orgId ? `org_id=eq.${orgId}` : undefined;
+      channel.on('postgres_changes', { event: 'INSERT', schema: 'public', table, ...(filter ? { filter } : {}) }, bump)
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table, ...(filter ? { filter } : {}) }, bump);
+    });
+    channel.subscribe(status => setLive(status === 'SUBSCRIBED'));
 
     return () => {
       if (timer.current) clearTimeout(timer.current);
@@ -109,7 +112,7 @@ export default function RealtimeDashboardCharts({ scope, orgId, days = 14 }: Pro
   const showRevenue = scope !== 'patient';
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-testid="realtime-charts" data-revenue={total('revenue')} data-appointments={total('appointments')} data-orders={total('orders')} data-updates={pulse}>
       <Card className="rounded-3xl p-5 border-0 shadow-sm">
         <div className="flex items-center justify-between mb-4">
           <p className="font-semibold text-sm flex items-center gap-1.5">
@@ -126,7 +129,7 @@ export default function RealtimeDashboardCharts({ scope, orgId, days = 14 }: Pro
           <Stat label="Miadi" value={total('appointments')} />
           <Stat label="Ujumbe" value={total('messages')} />
           {showOrders && <Stat label="Maagizo" value={total('orders')} />}
-          {showRevenue && <Stat label="Mapato (TZS)" value={money(total('revenue'))} />}
+          {showRevenue && <Stat label="Mapato + madai (TZS)" value={money(total('revenue'))} />}
         </div>
 
         {total('appointments') + total('messages') + total('orders') + total('revenue') === 0 && (
@@ -183,7 +186,7 @@ export default function RealtimeDashboardCharts({ scope, orgId, days = 14 }: Pro
 
         {showRevenue && (
           <Card className="rounded-3xl p-5 border-0 shadow-sm">
-            <p className="font-semibold text-sm mb-3">Malipo (TZS) kwa siku</p>
+            <p className="font-semibold text-sm mb-3">Mapato + madai / Revenue + receivables (TZS)</p>
             <div className="h-40">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={rows} margin={{ left: -18, right: 6 }}>

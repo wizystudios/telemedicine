@@ -134,7 +134,7 @@ export function RoleSidebar({ open, onClose }: RoleSidebarProps) {
 
   if (!user) return null;
 
-  const navItems = getNavItems(userRole);
+  const navItems = [...getNavItems(userRole), { icon: Building2, label: 'Saraka / Directory', path: '/directory' }, { icon: Shield, label: 'Bima / Insurance', path: '/insurer-portal' }];
 
   const sidebarContent = (
     <div className="flex h-full flex-col">

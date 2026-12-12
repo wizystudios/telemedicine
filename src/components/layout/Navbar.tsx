@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
-import { HeartPulse, LogOut, Settings, User, Activity, Bell, Menu } from 'lucide-react';
+import { HeartPulse, LogOut, Settings, User, Activity, Bell, Menu, Search } from 'lucide-react';
 import { ThemeToggle } from '@/components/auth/ThemeToggle';
 import { useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
@@ -75,6 +75,7 @@ export function Navbar({ onToggleSidebar }: NavbarProps) {
             </div>
             <span className="font-bold text-sm tracking-tight">TeleMed</span>
           </Link>
+          <Button variant="ghost" size="sm" onClick={() => navigate('/directory')}>Saraka / Directory</Button>
           <Button size="sm" className="h-8 text-xs rounded-full" onClick={() => navigate('/auth')}>
             Ingia
           </Button>
@@ -100,6 +101,7 @@ export function Navbar({ onToggleSidebar }: NavbarProps) {
         </div>
 
         <div className="flex items-center gap-1">
+          <Button variant="ghost" size="icon" aria-label="Saraka / Directory" onClick={() => navigate('/directory')}><Search className="h-4 w-4" /></Button>
           <ThemeToggle />
           
           <Button 

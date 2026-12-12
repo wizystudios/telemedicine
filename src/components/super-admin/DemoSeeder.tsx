@@ -17,9 +17,11 @@ export default function DemoSeeder() {
     if (error) throw error;
     const fac = await supabase.rpc('admin_seed_demo_facilities' as any);
     if (fac.error) throw fac.error;
+    const activity = await supabase.rpc('admin_seed_demo_activity' as any);
+    if (activity.error) throw activity.error;
     const directory = await supabase.rpc('admin_backfill_directory' as any, { _dry_run: false });
     if (directory.error) throw directory.error;
-    setResult(data);
+    setResult({ ...data, activity: activity.data });
     toast({ title: 'Imekamilika', description: 'Hospitali, kliniki, famasi, maabara, madaktari na miadi ya mfano viko tayari.' });
     } catch (error) {
       toast({ title: 'Imeshindwa', description: error instanceof Error ? error.message : (error as { message?: string })?.message || 'Jaribu tena.', variant: 'destructive' });
@@ -49,7 +51,7 @@ export default function DemoSeeder() {
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Unda data ya mfano'}
         </Button>
         <p className="text-[11px] text-muted-foreground mt-2">
-          Ukibonyeza tena haitarudia — data ileile itatumika.
+          Kila bonyezo huongeza shughuli mpya za mfano; mashirika hayarudiwi.
         </p>
       </Card>
 

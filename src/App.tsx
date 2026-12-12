@@ -53,6 +53,8 @@ import MyBookings from "./pages/MyBookings";
 import PendingActions from "./pages/PendingActions";
 import Privacy from "./pages/Privacy";
 import Terms from "./pages/Terms";
+import Directory from "./pages/Directory";
+import InsurerPortal from "./pages/InsurerPortal";
 import { WizyAgent } from "./components/WizyAgent";
 import { PasswordChangeGuard } from "./components/PasswordChangeGuard";
 import { CookieConsent } from "./components/CookieConsent";
@@ -101,7 +103,7 @@ function AppContent() {
         <main className={`flex-1 min-w-0 ${isAuthRoute ? 'h-screen overflow-hidden' : isActiveChat ? '' : 'pb-14 md:pb-0'}`}>
           <ErrorBoundary key={location.pathname + location.search}>
             <Routes>
-              <Route path="/" element={user ? <Navigate to="/dashboard" replace /> : <Navigate to="/doctors-list" replace />} />
+              <Route path="/" element={user ? <Navigate to="/dashboard" replace /> : <Navigate to="/directory" replace />} />
               <Route path="/auth" element={user ? <Navigate to={new URLSearchParams(location.search).get('redirectTo') || '/dashboard'} replace /> : <Auth />} />
               <Route path="/reset-password" element={<ResetPassword />} />
               <Route path="/force-password-change" element={<ProtectedRoute><ForcePasswordChange /></ProtectedRoute>} />
@@ -114,7 +116,9 @@ function AppContent() {
               <Route path="/notifications" element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
               <Route path="/pending-actions" element={<ProtectedRoute><PendingActions /></ProtectedRoute>} />
 
+              <Route path="/insurer-portal" element={<ProtectedRoute><InsurerPortal /></ProtectedRoute>} />
               {/* Public browse routes (guest allowed) */}
+              <Route path="/directory" element={<Directory />} />
               <Route path="/doctors-list" element={<DoctorsList />} />
               <Route path="/doctor-profile/:doctorId" element={<DoctorProfile />} />
               <Route path="/hospital-profile/:hospitalId" element={<HospitalProfile />} />

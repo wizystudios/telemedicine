@@ -1,3 +1,4 @@
+import { OrgClaimsPanel } from '@/components/insurance/OrgClaimsPanel';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
@@ -392,6 +393,7 @@ export default function PolyclinicOwnerDashboard() {
           <TabsTrigger value="content" className="text-xs">Maudhui</TabsTrigger>
           <TabsTrigger value="staff" className="text-xs">Wafanyakazi</TabsTrigger>
           <TabsTrigger value="links" className="text-xs">Viungo &amp; FAQ</TabsTrigger>
+          <TabsTrigger value="claims" className="text-xs">Bima / Insurance</TabsTrigger>
           <TabsTrigger value="reports" className="text-xs">Ripoti</TabsTrigger>
         </TabsList>
 
@@ -651,6 +653,7 @@ export default function PolyclinicOwnerDashboard() {
           <OrgLinksFaqManager orgType="polyclinic" orgId={polyclinic.id} />
         </TabsContent>
 
+        <TabsContent value="claims"><OrgClaimsPanel orgType="polyclinic" orgId={polyclinic.id} /></TabsContent>
         <TabsContent value="reports" className="space-y-4">
           <OrgReportsTab orgType="polyclinic" orgId={polyclinic.id} />
         </TabsContent>
