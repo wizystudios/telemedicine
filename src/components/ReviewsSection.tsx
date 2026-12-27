@@ -26,7 +26,7 @@ interface Review {
   rating: number;
   review_text: string | null;
   created_at: string;
-  patient_id: string;
+  patient_id?: string;
   profiles?: {
     first_name: string | null;
     last_name: string | null;
@@ -50,25 +50,12 @@ export function ReviewsSection({ entityType, entityId, entityName, showForm = tr
       // For doctors, we query by doctor_id
       if (entityType === 'doctor') {
         const { data: reviewsData, error } = await supabase
-          .from('reviews')
-          .select('*')
-          .eq('doctor_id', entityId)
-          .order('created_at', { ascending: false });
+          .rpc('public_doctor_reviews', { _doctor_id: entityId });
         
         if (error) throw error;
         
-        // Fetch patient profiles separately
-        const patientIds = (reviewsData || []).map(r => r.patient_id).filter(Boolean);
-        const { data: profilesData } = await supabase
-          .from('profiles')
-          .select('id, first_name, last_name, avatar_url')
-          .in('id', patientIds);
-        
-        // Merge profiles with reviews
-        return (reviewsData || []).map(review => ({
-          ...review,
-          profiles: profilesData?.find(p => p.id === review.patient_id) || null
-        }));
+        // Public feedback never includes patient identities or appointment IDs.
+        return (reviewsData || []).map(review => ({ ...review, profiles: null }));
       }
       
       // For other entities, we'll return empty for now (can be extended)

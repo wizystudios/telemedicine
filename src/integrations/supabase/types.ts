@@ -3687,6 +3687,15 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      public_doctor_reviews: {
+        Args: { _doctor_id: string }
+        Returns: {
+          created_at: string
+          id: string
+          rating: number
+          review_text: string
+        }[]
+      }
       purge_audit_logs: { Args: { _days?: number }; Returns: Json }
       record_profile_visit: {
         Args: { p_entity_id: string; p_entity_type: string }
